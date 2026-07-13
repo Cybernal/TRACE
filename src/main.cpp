@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // TRACE — Timer · Records · Analytics · Chain · Evidence (ESP32 shot timer)
 //
 // Modules:

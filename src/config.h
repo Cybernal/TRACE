@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 #include <Arduino.h>
 
@@ -6,7 +7,7 @@
 // full range day survived. Keep in sync with UI_VERSION in data/www/index.html
 // (a mismatch is shown in the UI header after partial OTA updates).
 // ---------------------------------------------------------------------------
-#define FW_VERSION "0.47.2"
+#define FW_VERSION "0.47.3"
 
 // ---------------------------------------------------------------------------
 // Pin map — ESP32 DevKit V1 (WROOM-32).

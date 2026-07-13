@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
 """TRACE web flasher host. WebSerial needs a secure context; localhost is one."""
 import http.server, functools, os, sys, webbrowser
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")

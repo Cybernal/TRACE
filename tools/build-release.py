@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
 """TRACE release builder (Windows / Mac / Linux).
 Builds firmware + UI filesystem and fuses them into tools/web/trace-factory.bin.
 Needs PlatformIO installed (the VSCode extension counts - this script finds it)."""

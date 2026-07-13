@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -523,7 +524,7 @@ const ZONES = ['A','B','C','D','M','NS','P'];
 
 // Keep in sync with FW_VERSION in src/config.h — a mismatch after a partial
 // OTA (firmware flashed but not littlefs, or vice versa) shows in the header.
-const UI_VERSION='0.47.2';
+const UI_VERSION='0.47.3';
 
 const $=id=>document.getElementById(id);
 const fmt=ms=>(ms/1000).toFixed(2);

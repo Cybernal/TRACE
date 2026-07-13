@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
 """TRACE Archive Viewer — install route (real PWA, like YouTube Music).
 
 Serves the UI at http://localhost:8123 (a secure context), so the browser's

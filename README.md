@@ -1,89 +1,80 @@
-# ESP32 Shot Timer — Stage A Firmware
+<p align="center">
+  <img src="assets/trace-logo.svg" alt="TRACE" width="380"><br>
+  <i>every shot leaves one</i>
+</p>
 
-Standalone WiFi shot-timer node. Serves its own web UI over a SoftAP; all
-timing is done on-device with microsecond timestamps. Phone/tablet is a
-viewer + remote only.
+**TRACE** — **T**imer · **R**ecords · **A**nalytics · **C**hain · **E**vidence —
+is an open-source competition shot timer and range diary that runs entirely on a
+€7 ESP32. Phones are the display: the device serves its own web app over its own
+WiFi. No cloud, no accounts, no app stores — your data never leaves hardware you
+hold.
 
-## Build & flash (PlatformIO)
+## What it does
 
-```bash
-pio run                 # compile
-pio run -t upload       # flash firmware
-pio run -t uploadfs     # flash the web UI (data/ -> LittleFS)  <-- don't skip
-pio device monitor -b 115200
-```
+- **Microsecond shot timing** from an I2S MEMS microphone — splits, par times,
+  cadence drills, squad mode, competition mode with range-officer roles.
+- **Tap scoring on real target graphics** — group size, MPI, per-zone points,
+  hit factors, leaderboards live on every connected phone.
+- **Drills with long-term progress** — hit factor, draw, alpha %, split
+  consistency charted across sessions; the owner's history survives match-day
+  wipes.
+- **A range diary that can prove itself** — every entry is HMAC-chained with a
+  per-device secret; deletions are signed tombstones; printouts carry the chain
+  head. Backups restore only if they verify.
+- **A small ecosystem** — pull your runs home from a friend's timer, share
+  drills, export sanitized compare files, merge several shooters' archives in
+  the offline viewer for a friendly leaderboard.
+- **One self-contained web app** — the same single HTML file is the live UI,
+  an installable launcher, and a read-only desktop archive viewer opened
+  straight from disk.
 
-VS Code + the PlatformIO extension gives you buttons for all of the above.
+## Hardware
 
-## First run (no mic/amp needed yet)
-
-The firmware boots fine with nothing attached. Join WiFi **ShotTimer**
-(password `letsshoot`); the UI should pop via captive portal, or open
-`http://192.168.4.1`. START/STOP and state changes already work — you just
-won't hear a beep or detect anything until the I2S modules arrive.
-
-## Bench test once parts arrive
-
-1. Wire per `src/config.h` pin map.
-2. Select the **Dry fire** preset in the UI.
-3. Press START → random 1–4 s delay → beep → clap. Claps should appear as
-   shots with splits.
-4. Open serial monitor and send `{"cmd":"callog","on":true}` from the UI
-   console (or temporarily call `audio::setPeakLogging(true)` in setup) to
-   watch 1-second max peak values — this is how you calibrate `hard_floor`
-   for each preset at the range.
-
-## WebSocket protocol (`ws://192.168.4.1/ws`)
-
-Client → node:
-
-| Message | Effect |
+| Part | Notes |
 |---|---|
-| `{"cmd":"start"}` | begin string (random delay → beep) |
-| `{"cmd":"stop"}` | end string / cancel delay |
-| `{"cmd":"set","par":2000,"preset":1}` | par in ms (0 = off), preset index |
-| `{"cmd":"sync","after":17}` | replay stored strings with id > 17 |
-| `{"cmd":"clear"}` | wipe history |
-| `{"cmd":"callog","on":true}` | serial peak logging for calibration |
+| ESP32 DevKit (WROOM-32) | the whole computer |
+| INMP441 I2S microphone | VDD→3V3 · GND · SCK→26 · WS→25 · SD→33 · L/R→GND |
+| Any USB power bank | ~150 mA draw |
 
-Node → clients (broadcast unless noted):
+## Quick start
 
-| Message | Meaning |
-|---|---|
-| `{"type":"status",...}` | state/preset/par/noise-floor snapshot (on connect + on set) |
-| `{"type":"state","state":"idle\|delay\|live","string":N}` | state transition |
-| `{"type":"shot","string":N,"seq":k,"t":ms}` | live shot, t relative to beep |
-| `{"type":"string_end","id":N,"par":ms,"shots":[[seq,ms],...]}` | string finished |
-| `{"type":"history","data":{...}}` | replayed stored string (to the syncing client) |
+1. `python tools/build-release.py` — builds firmware + UI and fuses
+   `trace-factory.bin` (needs PlatformIO; the script finds it).
+2. `python tools/TRACE-upload.py` — opens the browser flasher. Plug a fresh
+   board in, latch the bootloader (hold **BOOT**, tap **EN**, release), Connect,
+   Install.
+3. Join the **TRACE** WiFi (password `letsshoot`), open `http://192.168.4.1` —
+   onboarding takes it from there. Full details: `tools/README-flashing.md`.
 
-## Architecture map
+Updates after that are wireless: Settings ▸ Owner ▸ Update & backup, two halves
+(firmware = code; filesystem = UI, wipes data — the one-file Full backup exists
+for exactly that ritual).
 
-```
-src/config.h    pins + tunables (port to S3 Super Mini = edit this file)
-src/audio.*     I2S RX capture, noise floor, impulse detector  (core 1)
-src/beep.*      I2S TX tone; returns t0 of first frame
-src/session.*   string state machine, button, par beep         (core 0)
-src/storage.*   LittleFS JSONL history + NVS string-id counter
-src/net.*       SoftAP, captive portal, WebSocket, static UI
-data/www/       the web app (uploaded to LittleFS)
-```
+## Desktop tools
 
-## Timing model (the important invariant)
+- **`TRACE-offline.py`** — serves the archive viewer locally (installable as a
+  PWA); the zero-setup alternative is `viewer-windows.bat` / `viewer-mac-linux.sh`.
+- **`tools/TRACE-upload.py`** — the web flasher for fresh boards.
 
-- `t0` = `esp_timer_get_time()` when the first beep frame is queued to DMA.
-- Shot timestamps come from the detector task at I2S block resolution
-  (4 ms blocks; the trigger lands within the block that contains the
-  impulse edge, so effective accuracy is a few ms — displayed to 0.01 s).
-- The web UI's running clock is cosmetic and resyncs on every real shot
-  event; network latency cannot affect recorded times.
+## Trust model, honestly stated
 
-## Known Stage A simplifications (deliberate)
+The diary chain proves *authenticity* (this device wrote exactly these entries,
+unmodified, in order). Your exported head hashes prove *recency*. Signatures
+prove *witness*. Run data is deliberately honor-system — the chain protects the
+legal record, not the bragging rights. Renderings (prints, viewers) say so on
+their face.
 
-- Beep `t0` is when the frame is *queued*; actual air-moving sound lags by
-  DMA buffer depth (~tens of ms, constant). Everyone's reaction time is
-  measured against the same offset, and splits are unaffected. If absolute
-  first-shot times must be exact, subtract a fixed calibration constant
-  measured once with the mic hearing its own beep.
-- Log rotation keeps the newest ~half of the file; ids stay monotonic via NVS.
-- No auth on the AP beyond the WiFi password; anyone on the AP can control
-  the timer. Fine for a range tool; revisit if it ever matters.
+## Status
+
+Pre-1.0, lab-tested on two-device setups. On the road to 1.0: piezo start-signal
+input, power postures for battery endurance, and target-sensing experiments
+(acoustic and optical) documented in the project history.
+
+## License
+
+GPL-3.0-only — see [LICENSE](LICENSE). Built on ESPAsyncWebServer/AsyncTCP
+(LGPL-3.0), ArduinoJson (MIT), and the ESP32 Arduino core (LGPL/Apache) —
+fetched at build time, not vendored.
+
+The **TRACE name, wordmark and icon are not covered by the code license**:
+forks are welcome and must pick their own name.

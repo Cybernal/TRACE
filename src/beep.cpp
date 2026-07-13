@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #include "beep.h"
 #include "audio.h"
 #include "config.h"

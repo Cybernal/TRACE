@@ -524,7 +524,7 @@ const ZONES = ['A','B','C','D','M','NS','P'];
 
 // Keep in sync with FW_VERSION in src/config.h — a mismatch after a partial
 // OTA (firmware flashed but not littlefs, or vice versa) shows in the header.
-const UI_VERSION='0.47.3';
+const UI_VERSION='0.47.4';
 
 const $=id=>document.getElementById(id);
 const fmt=ms=>(ms/1000).toFixed(2);
@@ -2835,8 +2835,34 @@ function hitFactor(r){
 }
 function progressPanel(d){
   const runs=drillRuns(d.name);
-  if(runs.length<2)return `<div class="stats" style="margin-top:8px">
-    Run this drill ${2-runs.length} more time(s)${progWho?' as '+esc(progWho):''}${progGun?' with '+esc(progGun):''} for progress charts.</div>`;
+  if(runs.length<2){
+    // The escape hatch must ALWAYS render: progWho/progGun are global across
+    // drills, so a filter set elsewhere can empty this panel — without the
+    // selects here, that was a lock-out (v0.47.4 fix).
+    const all=[...strings.values()].filter(r=>r.drill===d.name&&r.shots.length);
+    const aw=[...new Set(all.map(r=>r.shooter).filter(Boolean))];
+    const ag=[...new Set(all.map(r=>r.gun).filter(Boolean))];
+    const filt=!!(progWho||progGun);
+    const selRow=(aw.length>1||ag.length>1||filt)?`
+      <div style="display:flex;gap:6px;margin:8px 0 6px">
+        ${(aw.length>1||progWho)?`<select onchange="progWhoSet(this.value)" style="flex:1;min-width:0;padding:5px 8px;font-size:12px">
+          <option value="">All shooters</option>
+          ${aw.map(w=>`<option ${w===progWho?'selected':''}>${esc(w)}</option>`).join('')}
+          ${progWho&&!aw.includes(progWho)?`<option selected>${esc(progWho)}</option>`:''}</select>`:''}
+        ${(ag.length>1||progGun)?`<select onchange="progGunSet(this.value)" style="flex:1;min-width:0;padding:5px 8px;font-size:12px">
+          <option value="">All guns</option>
+          ${ag.map(g=>`<option ${g===progGun?'selected':''}>${esc(g)}</option>`).join('')}
+          ${progGun&&!ag.includes(progGun)?`<option selected>${esc(progGun)}</option>`:''}</select>`:''}
+        ${filt?`<button class="mini" style="width:auto;padding:0 10px;font-size:12px"
+          onclick="progWho='';progGun='';renderDrills()">Show all</button>`:''}
+      </div>`:'';
+    const msg = all.length===0
+      ? 'No recorded runs of this drill yet — select it, shoot a string, and the charts grow here.'
+      : `Run this drill ${2-runs.length} more time(s)${progWho?' as '+esc(progWho):''}${progGun?' with '+esc(progGun):''} for progress charts`
+        + (filt&&all.length>=2?` — or Show all (${all.length} runs exist across everyone).`:'.');
+    return `<div style="border-top:1px solid var(--line);margin-top:8px;padding-top:2px">
+      ${selRow}<div class="stats">${msg}</div></div>`;
+  }
   const hf=runs.map(hitFactor);
   const draw=runs.map(r=>r.shots[0]/1000);
   const alpha=runs.map(r=>{const s=r.hits[0]+r.hits[2]+r.hits[3];return s?100*r.hits[0]/s:0;});

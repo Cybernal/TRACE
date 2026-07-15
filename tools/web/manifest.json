@@ -1,6 +1,6 @@
 {
   "name": "TRACE",
-  "version": "0.47.3",
+  "version": "0.47.4",
   "new_install_prompt_erase": true,
   "builds": [
     { "chipFamily": "ESP32",

@@ -1,9 +1,20 @@
-# Shot timer partition table (4MB flash)
-# App slots grown to 1.44MB each (was 1.25MB — hit 94.6% full);
-# LittleFS trimmed to 1MB (was 1.375MB, of which ~7% was ever used).
-# Name,     Type, SubType,  Offset,   Size
-nvs,        data, nvs,      0x9000,   0x5000
-otadata,    data, ota,      0xe000,   0x2000
-app0,       app,  ota_0,    0x10000,  0x170000
-app1,       app,  ota_1,    0x180000, 0x170000
-spiffs,     data, spiffs,   0x2F0000, 0x100000
+# Flashing a fresh board
+
+One-time step per board — afterwards, updates are wireless (Settings ▸ Update).
+
+## Build the factory image (maintainer, once per release)
+    python tools/build-release.py      (Windows / Mac / Linux)
+    ./tools/build-release.sh           (shell alternative)
+Produces `tools/dist/trace-factory.bin`: bootloader + partition table +
+firmware + UI filesystem, fused into one file flashed at offset 0x0.
+
+## Flash it — pick your rung
+1. **Browser (easiest):** `python3 tools/TRACE-upload.py` → Chrome/Edge opens →
+   plug board in → **latch the bootloader: hold BOOT, tap EN, release** (the
+   board then waits — no timing games) → Connect → Install. No toolchain needed.
+2. **One command:** `pip install esptool`, then `tools/flash.sh`
+   (or `flash-windows.bat`).
+3. **PlatformIO (developers):** `pio run -t upload && pio run -t uploadfs`.
+
+Note: the factory image ERASES the board — it is for fresh boards or full
+resets. Existing timers should use wireless update, which preserves data.

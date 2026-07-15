@@ -1,0 +1,22 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "TRACE: Build factory image",
+      "type": "shell",
+      "command": "python",
+      "args": ["tools/build-release.py", "--no-pause"],
+      "problemMatcher": [],
+      "group": { "kind": "build", "isDefault": false },
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
+    },
+    {
+      "label": "TRACE: Web flasher",
+      "type": "shell",
+      "command": "python",
+      "args": ["tools/TRACE-upload.py"],
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "dedicated" }
+    }
+  ]
+}

@@ -16,4 +16,7 @@ void pushState(session::State s, uint32_t stringId);
 void pushShot(uint32_t stringId, const session::Shot& shot);
 void pushStringEnd(const session::StringResult& r);
 
+void queueBeep(char kind);   // 's'|'c'|'p' — lock-free from the session task;
+                             // broadcast happens in net's own loop
+
 } // namespace net

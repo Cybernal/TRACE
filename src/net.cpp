@@ -181,6 +181,27 @@ static bool diaryAuthOk(JsonDocument& doc) {
     return pw == String((const char*)(doc["pass"] | ""));
 }
 
+// Dry-fire phone audio: the session task must NEVER touch the network
+// stack (AsyncTCP locking stalls the timing loop — v0.48.2 lesson). It
+// drops a byte in this ring; the broadcast happens from net's own loop.
+static volatile char    s_beepRing[8];
+static volatile uint8_t s_beepHead = 0, s_beepTail = 0;
+void queueBeep(char kind) {
+    uint8_t h = s_beepHead;
+    s_beepRing[h & 7] = kind;
+    s_beepHead = h + 1;
+}
+static void drainBeeps() {
+    while (s_beepTail != s_beepHead) {
+        char k = s_beepRing[s_beepTail & 7];
+        s_beepTail++;
+        const char* kind = k=='s' ? "start" : k=='p' ? "par" : "cad";
+        char out[40];
+        snprintf(out, sizeof(out), "{\"type\":\"beep\",\"k\":\"%s\"}", kind);
+        s_ws.textAll(out);
+    }
+}
+
 static void sendStatus(AsyncWebSocketClient* to) {
     JsonDocument doc;
     doc["type"]    = "status";
@@ -1913,6 +1934,7 @@ void begin() {
 }
 
 void loop() {
+    drainBeeps();
     if (s_calMon && millis() - s_calLastMs >= 200 && s_ws.count()) {
         s_calLastMs = millis();
         int p = audio::getPreset();

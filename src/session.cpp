@@ -2,6 +2,7 @@
 #include "session.h"
 #include "audio.h"
 #include "beep.h"
+#include "net.h"
 #include "storage.h"
 
 namespace session {
@@ -110,6 +111,7 @@ static void startString() {
     while (xQueueReceive(audio::shotQueue, &ev, 0) == pdTRUE) {}
 
     s_t0_us = beep::play(BEEP_FREQ_HZ, BEEP_DURATION_MS);
+    net::queueBeep('s');
     if (s_relayN == 0) audio::arm();   // line mode: mic stays cold, taps are truth
     setState(State::LIVE);
 }
@@ -144,12 +146,14 @@ static void sessionTask(void*) {
                    && esp_timer_get_time() - s_t0_us >= (int64_t)s_seqBeeps[s_seqIdx] * 1000) {
                 s_seqIdx++;
                 beep::play(BEEP_FREQ_HZ, PAR_BEEP_DURATION_MS);
+                net::queueBeep('c');
             }
             // Par beep
             if (s_par_ms > 0 && !s_parBeeped
                 && esp_timer_get_time() - s_t0_us >= (int64_t)s_par_ms * 1000) {
                 s_parBeeped = true;
                 beep::play(BEEP_FREQ_HZ, PAR_BEEP_DURATION_MS);
+                net::queueBeep('p');
             }
             // Drain detected shots
             ShotEvent ev;

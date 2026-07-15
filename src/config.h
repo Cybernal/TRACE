@@ -7,7 +7,7 @@
 // full range day survived. Keep in sync with UI_VERSION in data/www/index.html
 // (a mismatch is shown in the UI header after partial OTA updates).
 // ---------------------------------------------------------------------------
-#define FW_VERSION "0.47.5"
+#define FW_VERSION "0.48.7"
 
 // ---------------------------------------------------------------------------
 // Pin map — ESP32 DevKit V1 (WROOM-32).

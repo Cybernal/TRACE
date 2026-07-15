@@ -304,6 +304,11 @@
   <input id="par" type="number" inputmode="decimal" step="0.1" min="0" placeholder="Par (s), 0=off">
   <button class="mini" id="testshot" title="Inject test shot (bench testing)" style="width:auto;padding:0 12px;font-size:13px">TEST</button>
 </div>
+<button id="beepChip" onclick="beepToggle()" style="display:none;align-items:center;gap:6px;
+  margin:6px auto 0;padding:6px 14px;font-size:12px;background:transparent;
+  border:1px solid var(--line);border-radius:16px;color:var(--dim);cursor:pointer">🎧</button>
+<div id="beepNote" style="display:none;font-size:10px;color:var(--dim);text-align:center;margin-top:3px">
+  Bluetooth headphones add some delay (they share the phone's radio) — wired is instant.</div>
 
 <section id="curSec">
   <h2>Current run</h2>
@@ -524,7 +529,7 @@ const ZONES = ['A','B','C','D','M','NS','P'];
 
 // Keep in sync with FW_VERSION in src/config.h — a mismatch after a partial
 // OTA (firmware flashed but not littlefs, or vice versa) shows in the header.
-const UI_VERSION='0.47.5';
+const UI_VERSION='0.48.7';
 
 const $=id=>document.getElementById(id);
 const fmt=ms=>(ms/1000).toFixed(2);
@@ -659,6 +664,8 @@ function handle(m){
       }
     }
     $('preset').value=m.preset;
+    beepCtxSync();
+    renderBeepChip();
     if(!$('par').matches(':focus')) $('par').value=m.par?(m.par/1000):'';
     $('inet').textContent = m.wmode>=1 ? '● net' : '';
     $('inet').style.color = m.staok?'var(--accent)':'var(--live)';
@@ -727,6 +734,10 @@ function handle(m){
       <div class="mrow"><button class="ok" onclick="closeModal()">OK</button></div>`); }
   if(m.type==='diary'){ diaryAuthed=true; window._diarySavedAt=0;
     const d=m.data; diary.set(d.id,d); renderDiary(); }
+  if(m.type==='beep'){
+    if(beepOn && lastStatus && +lastStatus.preset===3) beepTone(m.k);
+    return;
+  }
   if(m.type==='invite'&&window._invWant){ window._invWant=0; renderInvite(m); }
   if(m.type==='diary_locked'&&window._invWant){ window._invWant=0;
     const el=$('inviteBody');
@@ -957,6 +968,8 @@ function askNewMatch(){
 /* ---------------- Live view ---------------- */
 function setState(s){
   state=s; updatePill();
+  beepWarmLoop(beepOn && lastStatus && +lastStatus.preset===3
+               && (s==='delay'||s==='live'));
   const el=$('state'); el.className=s;
   if(s==='idle'){ el.textContent='Ready'; stopClock(); $('btn').textContent='START'; $('btn').className=''; }
   if(s==='delay'){ el.textContent='Standby…'; shots=[]; renderShots(); $('clock').textContent='0.00';
@@ -3093,6 +3106,93 @@ function eraNorm(o){
       if(k.startsWith('shootnscore_')) o['trace_'+k.slice(12)]=o[k];
   return o;
 }
+/* ---- Dry-fire phone audio: the puck's beeps, synthesized locally ---- */
+let beepCtx=null, beepOn=false;
+try{ beepOn=localStorage.getItem('snsBeep')!=='0'; }catch(e){}
+function beepPlay(seq,vol){
+  for(const [f,d,at] of seq){
+    const o=beepCtx.createOscillator(), g=beepCtx.createGain();
+    o.type='square'; o.frequency.value=f;
+    const t=beepCtx.currentTime+at;
+    g.gain.setValueAtTime(0.0001,t);
+    g.gain.exponentialRampToValueAtTime(vol,t+0.008);
+    g.gain.setValueAtTime(vol,t+d-0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+d);
+    o.connect(g); g.connect(beepCtx.destination);
+    o.start(t); o.stop(t+d+0.02);
+  }
+}
+function beepTone(k){
+  if(!beepCtx) return;
+  const seq = k==='start' ? [[2000,.16,0]]
+            : k==='par'   ? [[2400,.09,0],[2400,.09,.13]]
+            : k==='warm'  ? [[100,.06,0]]            // route warmer, near-silent
+            :               [[1800,.08,0]];          // cad
+  const vol = k==='warm' ? 0.02 : 0.5;
+  if(beepCtx.state!=='running')                      // late is better than lost
+    beepCtx.resume().then(()=>beepPlay(seq,vol)).catch(()=>{});
+  else beepPlay(seq,vol);
+}
+function beepCtxSync(){
+  // Context runs only while it can be asked to beep (a running ctx streams
+  // A2DP silence and starves WiFi). Resuming re-opens the BT route, which
+  // takes seconds — so resume EARLY (on entering dry fire) and fire a
+  // near-silent warm tick, paying the wake cost before it can hurt a beep.
+  const want = beepOn && lastStatus && +lastStatus.preset===3;
+  if(want) ensureCtx();
+  if(!beepCtx) return;
+  if(want && beepCtx.state==='suspended')
+    beepCtx.resume().then(renderBeepChip).catch(()=>{});
+  if(!want){ beepWarmLoop(false);
+    if(beepCtx.state==='running') beepCtx.suspend().catch(()=>{}); }
+}
+function ensureCtx(){
+  if(!beepCtx){
+    try{ beepCtx=new (window.AudioContext||window.webkitAudioContext)();
+         beepCtx.onstatechange=renderBeepChip; }catch(e){}
+  }
+  return beepCtx;
+}
+// Silent carrier: keeps the BT audio route open for the run's duration with
+// nothing audible (-85 dB) — no periodic thumps (the v0.48.5 warm ticks were
+// audible as deep clicks on headphones), no route-sleep mid-run.
+let beepCarrier=null;
+function beepWarmLoop(on){
+  if(on && !beepCarrier && ensureCtx() && beepCtx.state==='running'){
+    const o=beepCtx.createOscillator(), g=beepCtx.createGain();
+    g.gain.value=0.00006; o.frequency.value=440;
+    o.connect(g); g.connect(beepCtx.destination); o.start();
+    beepCarrier={o,g};
+  }
+  if(!on && beepCarrier){
+    try{ beepCarrier.o.stop(); beepCarrier.o.disconnect(); beepCarrier.g.disconnect(); }catch(e){}
+    beepCarrier=null;
+  }
+}
+window.beepToggle=()=>{
+  // the tap IS the autoplay unlock: create/resume the context inside the gesture
+  ensureCtx();
+  beepOn=!beepOn;
+  try{ localStorage.setItem('snsBeep',beepOn?'1':'0'); }catch(e){}
+  if(beepOn&&beepCtx&&beepCtx.state==='suspended')
+    beepCtx.resume().then(renderBeepChip).catch(()=>{});
+  if(beepOn) beepTone('cad');                  // audible confirmation = unlock proof
+  beepCtxSync();
+  renderBeepChip();
+};
+function renderBeepChip(){
+  const el=$('beepChip'); if(!el) return;
+  const dry = lastStatus && +lastStatus.preset===3;
+  el.style.display = dry ? 'inline-flex' : 'none';
+  const live = beepOn && beepCtx && beepCtx.state==='running';
+  const armed = beepOn && !live;      // wants to beep but browser needs a tap
+  el.style.borderColor = live?'var(--accent)':armed?'var(--warn)':'var(--line)';
+  el.style.color       = live?'var(--accent)':armed?'var(--warn)':'var(--dim)';
+  el.textContent = live ? '🎧 phone beeps ON'
+                 : armed ? '🎧 tap to enable phone beeps'
+                 :         '🎧 phone beeps off';
+  const n=$('beepNote'); if(n) n.style.display = (dry&&live) ? 'block' : 'none';
+}
 function dsend(o){ o.pass=diaryPass; send(o); }
 const DIARY_PER_PAGE=5;
 
@@ -3465,7 +3565,12 @@ $('diaryPrint').onclick=()=>{
 };
 
 /* ---------------- Controls ---------------- */
-$('btn').onclick=()=> send({cmd: state==='idle' ? 'start' : 'stop'});
+$('btn').onclick=()=>{
+  if(state==='idle' && beepOn && lastStatus && +lastStatus.preset===3){
+    beepCtxSync(); beepWarmLoop(true);    // gesture-blessed silent carrier, pre-beep
+  }
+  send({cmd: state==='idle' ? 'start' : 'stop'});
+};
 $('preset').onchange=e=> send({cmd:'set',preset:+e.target.value});
 $('par').onchange=e=> send({cmd:'set',par:Math.round((+e.target.value||0)*1000)});
 $('testshot').onclick=()=> send({cmd:'testshot'});
